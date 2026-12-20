@@ -1,10 +1,11 @@
-// Node-only module — all requires are lazy to avoid bundling Node builtins
+// Node-only module: every import is lazy, so a browser page never loads one.
+// package.json's `browser` map must name each of them, or a browser bundler fails on it.
 
-export function handleDownload(res, options) {
-  const { Readable } = require('stream');
-  const jetpack = require('fs-jetpack');
-  const mime = require('mime-types');
-  const path = require('path');
+export async function handleDownload(res, options) {
+  const { Readable } = await import('stream');
+  const { default: jetpack } = await import('fs-jetpack');
+  const { default: mime } = await import('mime-types');
+  const { default: path } = await import('path');
 
   return new Promise(function (resolve, reject) {
     // Get content type and determine extension

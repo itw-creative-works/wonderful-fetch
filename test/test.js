@@ -2,6 +2,8 @@ const pkg = require('../package.json');
 const assert = require('assert');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
+const os = require('os');
 const log = false;
 
 describe(`${pkg.name} v${pkg.version}`, () => {
@@ -306,6 +308,27 @@ describe(`${pkg.name} v${pkg.version}`, () => {
     // Clean up
     fs.unlinkSync(result.path);
     fs.rmdirSync(path.dirname(result.path));
+  });
+
+  it('ES module build downloads a file', async () => {
+    const { default: esFetch } = await import('../dist/index.mjs');
+    const body = 'hello from the ES build';
+    const server = http.createServer((req, res) => {
+      res.setHeader('content-type', 'text/plain');
+      res.end(body);
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wonderful-fetch-'));
+
+    try {
+      const url = `http://127.0.0.1:${server.address().port}/file`;
+      const result = await esFetch(url, { log: log, tries: 1, download: path.join(dir, 'file') });
+      assert.strictEqual(result.path, path.join(dir, 'file.txt'));
+      assert.strictEqual(fs.readFileSync(result.path, 'utf-8'), body);
+    } finally {
+      server.close();
+      fs.rmSync(dir, { recursive: true });
+    }
   });
 
   // --- attachResponseHeaders ---
