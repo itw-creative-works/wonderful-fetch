@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `Security` in case of vulnerabilities.
 
 ---
+## [Unreleased]
+### Changed
+- (no issue) - The tests run against a small local server instead of httpbin.org, so they need no internet.
+
+---
 ## [2.0.7] - 2026-12-19
 ### Fixed
 - The ES module build (`import fetch from 'wonderful-fetch'`) can download a file under Node. It used to throw `Dynamic require of "stream" is not supported`.

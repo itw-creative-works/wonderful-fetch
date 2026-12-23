@@ -2,23 +2,30 @@ const pkg = require('../package.json');
 const assert = require('assert');
 const path = require('path');
 const fs = require('fs');
-const http = require('http');
 const os = require('os');
+const { startEchoServer, ROBOTS, STATUS_TEXT } = require('./lib/echo-server.js');
 const log = false;
 
 describe(`${pkg.name} v${pkg.version}`, () => {
   const fetch = require('../dist/index.js');
+  let server;
+
+  before(async () => {
+    server = await startEchoServer();
+  });
+
+  after(() => server.close());
 
   // --- Basic responses ---
 
   it('Requesting status 200', async () => {
-    const result = await fetch('https://httpbin.org/status/200', { log: log, tries: 1 });
+    const result = await fetch(`${server.url}/status/200`, { log: log, tries: 1 });
     assert.strictEqual(result.status, 200);
   });
 
   it('Requesting status 500', async () => {
     try {
-      await fetch('https://httpbin.org/status/500', { log: log, tries: 2 });
+      await fetch(`${server.url}/status/500`, { log: log, tries: 2 });
       assert.fail('Should have thrown an error');
     } catch (e) {
       assert.strictEqual(e.status, 500);
@@ -27,7 +34,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
 
   it('Error includes status code', async () => {
     try {
-      await fetch('https://httpbin.org/status/404', { log: log, tries: 1 });
+      await fetch(`${server.url}/status/404`, { log: log, tries: 1 });
       assert.fail('Should have thrown an error');
     } catch (e) {
       assert.strictEqual(e.status, 404);
@@ -36,43 +43,44 @@ describe(`${pkg.name} v${pkg.version}`, () => {
 
   it('Requesting error', async () => {
     try {
-      await fetch('https://httpbin.org/status/400', { log: log, tries: 1, response: 'text', output: 'complete' });
+      await fetch(`${server.url}/status/400`, { log: log, tries: 1, response: 'text', output: 'complete' });
       assert.fail('Should have thrown an error');
     } catch (e) {
       assert.ok(e instanceof Error);
+      assert.strictEqual(e.status, 400);
     }
   });
 
   // --- Defaults ---
 
   it('Works with no options object', async () => {
-    const result = await fetch('https://httpbin.org/get');
+    const result = await fetch(`${server.url}/get`);
     assert.strictEqual(result.status, 200);
   });
 
   // --- Response formats ---
 
   it('Requesting raw response', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'raw' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'raw' });
     assert.strictEqual(typeof result.status, 'number');
     assert.strictEqual(typeof result.headers, 'object');
   });
 
   it('Requesting plaintext', async () => {
-    const result = await fetch('https://httpbin.org/robots.txt', { log: log, tries: 1, response: 'text' });
+    const result = await fetch(`${server.url}/robots.txt`, { log: log, tries: 1, response: 'text' });
     assert.strictEqual(typeof result, 'string');
     assert.ok(result.length > 0);
   });
 
   it('Requesting json', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json' });
     assert.strictEqual(typeof result, 'object');
     assert.ok(result.url);
   });
 
   it('JSON parse error throws', async () => {
     try {
-      await fetch('https://httpbin.org/robots.txt', { log: log, tries: 1, response: 'json' });
+      await fetch(`${server.url}/robots.txt`, { log: log, tries: 1, response: 'json' });
       assert.fail('Should have thrown an error');
     } catch (e) {
       assert.ok(e.message.includes('Response is not JSON'));
@@ -82,7 +90,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
   // --- Output formats ---
 
   it('Requesting complete output', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json', output: 'complete' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json', output: 'complete' });
     assert.strictEqual(typeof result.status, 'number');
     assert.strictEqual(typeof result.headers, 'object');
     assert.strictEqual(typeof result.body, 'object');
@@ -90,14 +98,14 @@ describe(`${pkg.name} v${pkg.version}`, () => {
   });
 
   it('Body output returns parsed response directly', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json', output: 'body' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json', output: 'body' });
     assert.strictEqual(typeof result, 'object');
     assert.strictEqual(result.status, undefined);
     assert.ok(result.url);
   });
 
   it('Complete output with text response', async () => {
-    const result = await fetch('https://httpbin.org/robots.txt', { log: log, tries: 1, response: 'text', output: 'complete' });
+    const result = await fetch(`${server.url}/robots.txt`, { log: log, tries: 1, response: 'text', output: 'complete' });
     assert.strictEqual(result.status, 200);
     assert.strictEqual(typeof result.headers, 'object');
     assert.strictEqual(typeof result.body, 'string');
@@ -105,7 +113,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
   });
 
   it('Complete output with raw response', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'raw', output: 'complete' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'raw', output: 'complete' });
     assert.strictEqual(result.status, 200);
     assert.strictEqual(typeof result.headers, 'object');
     assert.ok(result.body);
@@ -114,7 +122,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
   // --- Query parameters ---
 
   it('Adding query parameters', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json', query: { foo: 'bar', num: '42' } });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json', query: { foo: 'bar', num: '42' } });
     assert.strictEqual(result.args.foo, 'bar');
     assert.strictEqual(result.args.num, '42');
   });
@@ -122,79 +130,79 @@ describe(`${pkg.name} v${pkg.version}`, () => {
   // --- Cache breaker ---
 
   it('Cache breaker enabled by default', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json' });
     assert.ok(result.args.cb);
   });
 
   it('Cache breaker disabled', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json', cacheBreaker: false });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json', cacheBreaker: false });
     assert.strictEqual(result.args.cb, undefined);
   });
 
   it('Custom cache breaker value', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json', cacheBreaker: 'custom123' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json', cacheBreaker: 'custom123' });
     assert.strictEqual(result.args.cb, 'custom123');
   });
 
   // --- Headers ---
 
   it('Custom headers are sent', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json', headers: { 'X-Custom-Header': 'test-value' } });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json', headers: { 'X-Custom-Header': 'test-value' } });
     assert.strictEqual(result.headers['X-Custom-Header'], 'test-value');
   });
 
   // --- Authorization ---
 
   it('Authorization auto-prefixes Bearer', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json', authorization: 'XXX' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json', authorization: 'XXX' });
     assert.strictEqual(result.headers.Authorization, 'Bearer XXX');
   });
 
   it('Authorization preserves existing Basic prefix', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json', authorization: 'Basic abc123' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json', authorization: 'Basic abc123' });
     assert.strictEqual(result.headers.Authorization, 'Basic abc123');
   });
 
   it('Authorization preserves existing Bearer prefix', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json', authorization: 'Bearer mytoken' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json', authorization: 'Bearer mytoken' });
     assert.strictEqual(result.headers.Authorization, 'Bearer mytoken');
   });
 
   it('Authorization preserves existing Digest prefix', async () => {
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 1, response: 'json', authorization: 'Digest abc123' });
+    const result = await fetch(`${server.url}/get`, { log: log, tries: 1, response: 'json', authorization: 'Digest abc123' });
     assert.strictEqual(result.headers.Authorization, 'Digest abc123');
   });
 
   // --- POST / body ---
 
   it('POST with JSON body', async () => {
-    const result = await fetch('https://httpbin.org/post', { log: log, tries: 1, method: 'post', response: 'json', body: { hello: 'world' } });
+    const result = await fetch(`${server.url}/post`, { log: log, tries: 1, method: 'post', response: 'json', body: { hello: 'world' } });
     assert.strictEqual(result.json.hello, 'world');
     assert.strictEqual(result.headers['Content-Type'], 'application/json');
   });
 
   it('POST with string body', async () => {
-    const result = await fetch('https://httpbin.org/post', { log: log, tries: 1, method: 'post', response: 'json', body: 'raw string body' });
+    const result = await fetch(`${server.url}/post`, { log: log, tries: 1, method: 'post', response: 'json', body: 'raw string body' });
     assert.strictEqual(result.data, 'raw string body');
   });
 
   it('POST with contentType json forces JSON header', async () => {
-    const result = await fetch('https://httpbin.org/post', { log: log, tries: 1, method: 'post', response: 'json', contentType: 'json', body: 'string body' });
+    const result = await fetch(`${server.url}/post`, { log: log, tries: 1, method: 'post', response: 'json', contentType: 'json', body: 'string body' });
     assert.strictEqual(result.headers['Content-Type'], 'application/json');
   });
 
   it('PUT method works', async () => {
-    const result = await fetch('https://httpbin.org/put', { log: log, tries: 1, method: 'put', response: 'json', body: { key: 'value' } });
+    const result = await fetch(`${server.url}/put`, { log: log, tries: 1, method: 'put', response: 'json', body: { key: 'value' } });
     assert.strictEqual(result.json.key, 'value');
   });
 
   it('PATCH method works', async () => {
-    const result = await fetch('https://httpbin.org/patch', { log: log, tries: 1, method: 'patch', response: 'json', body: { key: 'value' } });
+    const result = await fetch(`${server.url}/patch`, { log: log, tries: 1, method: 'patch', response: 'json', body: { key: 'value' } });
     assert.strictEqual(result.json.key, 'value');
   });
 
   it('DELETE method works', async () => {
-    const result = await fetch('https://httpbin.org/delete', { log: log, tries: 1, method: 'delete', response: 'json' });
+    const result = await fetch(`${server.url}/delete`, { log: log, tries: 1, method: 'delete', response: 'json' });
     assert.strictEqual(typeof result, 'object');
   });
 
@@ -210,7 +218,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
   });
 
   it('URL from options.url works', async () => {
-    const result = await fetch(undefined, { url: 'https://httpbin.org/get', log: log, tries: 1, response: 'json' });
+    const result = await fetch(undefined, { url: `${server.url}/get`, log: log, tries: 1, response: 'json' });
     assert.strictEqual(typeof result, 'object');
     assert.ok(result.url);
   });
@@ -219,7 +227,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
 
   it('Timeout rejects', async () => {
     try {
-      await fetch('https://httpbin.org/delay/10', { log: log, tries: 1, timeout: 1000 });
+      await fetch(`${server.url}/hang`, { log: log, tries: 1, timeout: 1000 });
       assert.fail('Should have thrown an error');
     } catch (e) {
       assert.strictEqual(e.message, 'Request timed out');
@@ -231,7 +239,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
   it('Retries on failure', async () => {
     const start = Date.now();
     try {
-      await fetch('https://httpbin.org/status/503', { log: log, tries: 2, timeout: 5000 });
+      await fetch(`${server.url}/status/503`, { log: log, tries: 2, timeout: 5000 });
       assert.fail('Should have thrown an error');
     } catch (e) {
       const elapsed = Date.now() - start;
@@ -242,12 +250,8 @@ describe(`${pkg.name} v${pkg.version}`, () => {
   });
 
   it('Succeeds on retry after initial failure', async () => {
-    // httpbin /status/503:200 returns 503 first call, 200 second — but httpbin doesn't support that
-    // Instead, test that tries=2 with a flaky endpoint eventually resolves or throws with correct status
-    // Use an endpoint that always succeeds to verify retry logic doesn't break success
-    const result = await fetch('https://httpbin.org/get', { log: log, tries: 3, response: 'json' });
-    assert.strictEqual(typeof result, 'object');
-    assert.ok(result.url);
+    const result = await fetch(`${server.url}/fail-once`, { log: log, tries: 2 });
+    assert.strictEqual(result.status, 200);
   });
 
   // --- Network errors ---
@@ -257,7 +261,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
       await fetch('https://this-domain-does-not-exist-xyz.invalid/test', { log: log, tries: 1, timeout: 5000 });
       assert.fail('Should have thrown an error');
     } catch (e) {
-      assert.ok(e instanceof Error);
+      assert.ok(!(e instanceof assert.AssertionError));
       assert.ok(e.message);
     }
   });
@@ -266,12 +270,12 @@ describe(`${pkg.name} v${pkg.version}`, () => {
 
   it('Error message contains response body text', async () => {
     try {
-      await fetch('https://httpbin.org/status/418', { log: log, tries: 1 });
+      await fetch(`${server.url}/status/418`, { log: log, tries: 1 });
       assert.fail('Should have thrown an error');
     } catch (e) {
       assert.strictEqual(e.status, 418);
       assert.ok(e instanceof Error);
-      assert.strictEqual(typeof e.message, 'string');
+      assert.strictEqual(e.message, STATUS_TEXT);
     }
   });
 
@@ -279,7 +283,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
 
   it('Download file to disk', async () => {
     const downloadPath = path.join(__dirname, 'tmp', 'test-image');
-    const result = await fetch('https://httpbin.org/image/png', { log: log, tries: 1, download: downloadPath });
+    const result = await fetch(`${server.url}/image/png`, { log: log, tries: 1, download: downloadPath });
     assert.strictEqual(typeof result.path, 'string');
     assert.ok(result.path.endsWith('.png'));
     assert.ok(fs.existsSync(result.path));
@@ -290,7 +294,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
 
   it('Download with existing extension keeps it', async () => {
     const downloadPath = path.join(__dirname, 'tmp', 'test-image.png');
-    const result = await fetch('https://httpbin.org/image/png', { log: log, tries: 1, download: downloadPath });
+    const result = await fetch(`${server.url}/image/png`, { log: log, tries: 1, download: downloadPath });
     assert.strictEqual(result.path, downloadPath);
     assert.ok(fs.existsSync(result.path));
     // Clean up
@@ -300,7 +304,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
 
   it('Download non-image file', async () => {
     const downloadPath = path.join(__dirname, 'tmp', 'test-download');
-    const result = await fetch('https://httpbin.org/robots.txt', { log: log, tries: 1, download: downloadPath });
+    const result = await fetch(`${server.url}/robots.txt`, { log: log, tries: 1, download: downloadPath });
     assert.strictEqual(typeof result.path, 'string');
     assert.ok(fs.existsSync(result.path));
     const content = fs.readFileSync(result.path, 'utf-8');
@@ -312,21 +316,13 @@ describe(`${pkg.name} v${pkg.version}`, () => {
 
   it('ES module build downloads a file', async () => {
     const { default: esFetch } = await import('../dist/index.mjs');
-    const body = 'hello from the ES build';
-    const server = http.createServer((req, res) => {
-      res.setHeader('content-type', 'text/plain');
-      res.end(body);
-    });
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wonderful-fetch-'));
 
     try {
-      const url = `http://127.0.0.1:${server.address().port}/file`;
-      const result = await esFetch(url, { log: log, tries: 1, download: path.join(dir, 'file') });
+      const result = await esFetch(`${server.url}/robots.txt`, { log: log, tries: 1, download: path.join(dir, 'file') });
       assert.strictEqual(result.path, path.join(dir, 'file.txt'));
-      assert.strictEqual(fs.readFileSync(result.path, 'utf-8'), body);
+      assert.strictEqual(fs.readFileSync(result.path, 'utf-8'), ROBOTS);
     } finally {
-      server.close();
       fs.rmSync(dir, { recursive: true });
     }
   });
@@ -335,7 +331,7 @@ describe(`${pkg.name} v${pkg.version}`, () => {
 
   it('attachResponseHeaders adds headers to error', async () => {
     try {
-      await fetch('https://httpbin.org/status/400', { log: log, tries: 1, attachResponseHeaders: true });
+      await fetch(`${server.url}/status/400`, { log: log, tries: 1, attachResponseHeaders: true });
       assert.fail('Should have thrown an error');
     } catch (e) {
       assert.strictEqual(e.status, 400);
