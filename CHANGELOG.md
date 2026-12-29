@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 - (no issue) - The tests run against a small local server instead of httpbin.org, so they need no internet.
 
+### Removed
+- (no issue) - The install counter `itwcw-package-analytics` is gone from the dependencies.
+
 ---
 ## [2.0.7] - 2026-12-19
 ### Fixed

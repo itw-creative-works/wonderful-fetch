@@ -72,7 +72,6 @@
   },
   "dependencies": {
     "fs-jetpack": "^5.1.0",
-    "itwcw-package-analytics": "^1.0.8",
     "mime-types": "^3.0.2"
   },
   "devDependencies": {
